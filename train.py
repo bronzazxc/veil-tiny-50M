@@ -3,24 +3,37 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 import model
+import tokenizer
 from tokenizer import data  # готовый тензор датасета
-
-device = model.device
-model_1 = model.Model().to(device)
-optimizer = torch.optim.AdamW(model_1.parameters(), lr=3e-4)
 
 if not isinstance(data, torch.Tensor):
     data = torch.tensor(data, dtype=torch.long)
 elif data.dtype != torch.long:
     data = data.long()
 
+batch_size = 32
+n = int(0.95 * len(data))
+train_data = data[:n]
+val_data = data[n:]
+
+def get_batch(split):
+    src = train_data if split == 'train' else val_data
+    ix = torch.randint(0, len(src) - context_length - 1, (batch_size,))
+    x = torch.stack([src[i : i + context_length] for i in ix]).to(device)
+    y = torch.stack([src[i + 1 : i + context_length + 1] for i in ix]).to(device)
+    return x, y
+
+device = model.device
+model_1 = model.Model(model.vocab_size).to(device)
+optimizer = torch.optim.AdamW(model_1.parameters(), lr=3e-4)
+
+
+
 context_length = model.context_length
 
-for epoch in range(5000):
-    i = torch.randint(0, len(data) - context_length - 1, (1,)).item()
+for epoch in range(40000):
 
-    xb = data[i : i + context_length].unsqueeze(0).to(device)
-    yb = data[i + 1 : i + context_length + 1].unsqueeze(0).to(device)
+    xb, yb = get_batch('train')
 
     with torch.amp.autocast(device_type='cuda', dtype=torch.bfloat16):
         logits = model_1(xb)
@@ -33,6 +46,19 @@ for epoch in range(5000):
 
     if epoch % 100 == 0:
         print(f"step: {epoch} | loss: {loss.item():.4f}")
+
+    if epoch % 2000 == 0:
+        torch.save({
+            'model_state_dict': model_1.state_dict(),
+            'optimizer_state_dict': optimizer.state_dict(),
+            'config': {
+                'vocab_size': model.vocab_size,
+                'd_model': model.d_model,
+                'n_heads': model.n_heads,
+                'n_layers': model.n_layers,
+            }
+        }, 'veil-0.0.1-latest-chk.pt')
+
 
 torch.save({
     'model_state_dict': model_1.state_dict(),
