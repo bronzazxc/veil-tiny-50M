@@ -27,7 +27,7 @@ def precompute_rope(head_dim, context_length, theta_freq, device):
 
 def apply_rope(x, res):
     h = x.to(torch.float32)
-    h = x.reshape(*x.shape[:-1], -1, 2)
+    h = h.reshape(*x.shape[:-1], -1, 2)
     h = torch.view_as_complex(h)
     res = torch.unsqueeze(res, 0)
     res = torch.unsqueeze(res, 2)
@@ -101,12 +101,12 @@ class Model(nn.Module):
         self.lm_head = nn.Linear(d_model, vocab_size, bias=False)
         tens = precompute_rope(d_model // n_heads, context_length, theta_freq, device)
         self.register_buffer("freqs_complex", tens)
-    def forward(self, idx)
+    def forward(self, idx):
         batch_size, seq_len = idx.shape
         freqs = self.freqs_complex[:seq_len]
         x = self.embedding(idx)
         for layer in self.mlist:
-            x = layer(h, freqs)
+            x = layer(x, freqs)
         x = self.rms(x)
         logits = self.lm_head(x)
         return logits
