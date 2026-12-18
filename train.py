@@ -36,23 +36,34 @@ optimizer = torch.optim.AdamW(model_1.parameters(), lr=max_lr)
 scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=min_lr)
 context_length = model.context_length
 
+@torch.no_grad()
+def estimate_val(eval_iters=20):
+    model_1.eval()
+    losses = torch.zeros(eval_iters)
+    for k in range(eval_iters):
+        x, y = get_batch('val')
+        with torch.amp.autocast(device_type='cuda', dtype=torch.bfloat16):
+            logits = model_1(x)
+            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1))
+        losses[k] = loss.item()
+    model_1.train()
+    return losses.mean().item()
+
+
 for epoch in range(epochs):
-
     xb, yb = get_batch('train')
-
     with torch.amp.autocast(device_type='cuda', dtype=torch.bfloat16):
         logits = model_1(xb)
         loss = F.cross_entropy(logits.view(-1, logits.size(-1)), yb.view(-1))
-
     optimizer.zero_grad(set_to_none=True)
     loss.backward()
     torch.nn.utils.clip_grad_norm_(model_1.parameters(), 1.0)
     optimizer.step()
     scheduler.step()
-
+    if epoch % 500 == 0:
+        tr_val = estimate_val()
     if epoch % 100 == 0:
-        print(f"step: {epoch} | loss: {loss.item():.4f}")
-
+        print(f"step: {epoch} | abs loss: {loss.item():.4f} | val loss: {tr_val} | lr: {scheduler.get_last_lr()}")
     if epoch % 2000 == 0:
         torch.save({
             'model_state_dict': model_1.state_dict(),
