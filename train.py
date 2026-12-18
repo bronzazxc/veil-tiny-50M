@@ -3,8 +3,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 import model
-import tokenizer
-from tokenizer import data  # готовый тензор датасета
+
+data = np.memmap("data.bin", dtype=np.uint16, mode="r") # готовый тензор датасета
 
 if not isinstance(data, torch.Tensor):
     data = torch.tensor(data, dtype=torch.long)
@@ -17,10 +17,10 @@ train_data = data[:n]
 val_data = data[n:]
 
 def get_batch(split):
-    src = train_data if split == 'train' else val_data
+    src = train_data if split == "train" else val_data
     ix = torch.randint(0, len(src) - context_length - 1, (batch_size,))
-    x = torch.stack([src[i : i + context_length] for i in ix]).to(device)
-    y = torch.stack([src[i + 1 : i + context_length + 1] for i in ix]).to(device)
+    x = torch.stack([torch.from_numpy(src[i : i + context_length].astype(np.int64)) for i in ix]).to(device)
+    y = torch.stack([torch.from_numpy(src[i + 1 : i + context_length + 1].astype(np.int64)) for i in ix]).to(device)
     return x, y
 
 device = model.device

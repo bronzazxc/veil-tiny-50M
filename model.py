@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
-import tokenizer
+from tokenizer import vocab_size
 #hyperparameters
 d_model = 512
 n_layers = 8
@@ -11,8 +11,6 @@ batch_size = 32
 e_norm = 1e-5
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
 theta_freq = 10000.0
-vocab_size = tokenizer.vocab_size
-data = tokenizer.data
 context_length = 256
 d_ffn = 1536
 
