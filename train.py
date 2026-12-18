@@ -32,6 +32,7 @@ def get_batch(split):
 
 device = model.device
 model_1 = model.Model(model.vocab_size).to(device)
+model_1 = torch.compile(model_1)
 optimizer = torch.optim.AdamW(model_1.parameters(), lr=max_lr)
 scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=min_lr)
 context_length = model.context_length
@@ -66,7 +67,7 @@ for epoch in range(epochs):
         print(f"step: {epoch} | abs loss: {loss.item():.4f} | val loss: {tr_val} | lr: {scheduler.get_last_lr()}")
     if epoch % 2000 == 0:
         torch.save({
-            'model_state_dict': model_1.state_dict(),
+            'model_state_dict': model_1._orig_mod.state_dict(),
             'optimizer_state_dict': optimizer.state_dict(),
             'config': {
                 'vocab_size': model.vocab_size,
@@ -74,11 +75,10 @@ for epoch in range(epochs):
                 'n_heads': model.n_heads,
                 'n_layers': model.n_layers,
             }
-        }, 'veil-0.0.1-latest-chk.pt')
-
+        }, 'veil-0.0.2-latest-chk.pt')
 
 torch.save({
-    'model_state_dict': model_1.state_dict(),
+    'model_state_dict': model_1._orig_mod.state_dict(),
     'optimizer_state_dict': optimizer.state_dict(),
     'config': {
         'vocab_size': model.vocab_size,
@@ -86,4 +86,4 @@ torch.save({
         'n_heads': model.n_heads,
         'n_layers': model.n_layers,
     }
-}, 'veil-0.0.1.pt')
+}, 'veil-0.0.2.pt')
