@@ -97,6 +97,7 @@ class Model(nn.Module):
         self.mlist = nn.ModuleList([TransformerBlock() for _ in range(n_layers)])
         self.rms = nn.RMSNorm(d_model, eps=e_norm)
         self.lm_head = nn.Linear(d_model, vocab_size, bias=False)
+        self.lm_head.weight = self.embedding.weight
         tens = precompute_rope(d_model // n_heads, context_length, theta_freq, device)
         self.register_buffer("freqs_complex", tens)
     def forward(self, idx):
