@@ -9,21 +9,25 @@ data = np.memmap("data.bin", dtype=np.uint16, mode="r") # готовый тен�
 max_lr = 3e-4
 min_lr = 3e-5
 
-if not isinstance(data, torch.Tensor):
-    data = torch.tensor(data, dtype=torch.long)
-elif data.dtype != torch.long:
-    data = data.long()
+# if not isinstance(data, torch.Tensor):
+#     data = torch.tensor(data, dtype=torch.long)
+# elif data.dtype != torch.long:
+#     data = data.long()
 
 batch_size = 32
 n = int(0.95 * len(data))
 train_data = data[:n]
 val_data = data[n:]
 
+
 def get_batch(split):
     src = train_data if split == "train" else val_data
     ix = torch.randint(0, len(src) - context_length - 1, (batch_size,))
     x = torch.stack([torch.from_numpy(src[i : i + context_length].astype(np.int64)) for i in ix]).to(device)
+    x = x.to(torch.long)
     y = torch.stack([torch.from_numpy(src[i + 1 : i + context_length + 1].astype(np.int64)) for i in ix]).to(device)
+    y = y.to(torch.long)
+
     return x, y
 
 device = model.device
