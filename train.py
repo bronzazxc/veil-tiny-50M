@@ -4,7 +4,10 @@ import torch.nn.functional as F
 import numpy as np
 import model
 
+epochs = 40000
 data = np.memmap("data.bin", dtype=np.uint16, mode="r") # готовый тензор датасета
+max_lr = 3e-4
+min_lr = 3e-5
 
 if not isinstance(data, torch.Tensor):
     data = torch.tensor(data, dtype=torch.long)
@@ -25,13 +28,11 @@ def get_batch(split):
 
 device = model.device
 model_1 = model.Model(model.vocab_size).to(device)
-optimizer = torch.optim.AdamW(model_1.parameters(), lr=3e-4)
-
-
-
+optimizer = torch.optim.AdamW(model_1.parameters(), lr=max_lr)
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=min_lr)
 context_length = model.context_length
 
-for epoch in range(40000):
+for epoch in range(epochs):
 
     xb, yb = get_batch('train')
 
@@ -43,6 +44,7 @@ for epoch in range(40000):
     loss.backward()
     torch.nn.utils.clip_grad_norm_(model_1.parameters(), 1.0)
     optimizer.step()
+    scheduler.step()
 
     if epoch % 100 == 0:
         print(f"step: {epoch} | loss: {loss.item():.4f}")
