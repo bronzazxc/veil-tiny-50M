@@ -23,6 +23,9 @@ for text in texts:
 
 data = torch.tensor(tokens, dtype=torch.long)
 
+
 arr = np.array(data, dtype=np.uint16)
 arr.tofile("data.bin")
+
+
 print(f"сохранено {len(arr)} в data.bin")
