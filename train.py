@@ -4,7 +4,7 @@ import torch.nn.functional as F
 import numpy as np
 import model
 
-epochs = 40000
+epochs = 10000
 data = np.memmap("data.bin", dtype=np.uint16, mode="r") # готовый тензор датасета
 max_lr = 3e-4
 min_lr = 3e-5
@@ -71,11 +71,12 @@ for epoch in range(epochs):
     torch.nn.utils.clip_grad_norm_(model_1.parameters(), 1.0)
     optimizer.step()
     scheduler.step()
-    if epoch % 500 == 0:
+    if epoch % 300 == 0:
         tr_val = estimate_val()
-    if epoch % 100 == 0:
-        print(f"step: {epoch} | abs loss: {loss.item() * 4:.4f} | val loss: {tr_val} | lr: {scheduler.get_last_lr()}") #doing some bullshit here cuz i dont want to really count loss, we have +-0.02 loss around it
-    if epoch % 2000 == 0:
+    if epoch % 200 == 0:
+        print(f"step: {epoch} | abs loss: {loss.item() * accumulation_steps:.4f} | val loss: {tr_val} | lr: {scheduler.get_last_lr()}")
+        # doing some bullshit straight up here cuz i dont want to really count loss, we have +-0.02 loss around it (even this fcking loss is counted, everything is a lie. learn maths. be smarter than me)
+    if epoch % 1000 == 0:
         torch.save({
             'model_state_dict': model_1._orig_mod.state_dict(),
             'optimizer_state_dict': optimizer.state_dict(),
