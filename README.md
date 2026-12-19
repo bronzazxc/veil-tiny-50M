@@ -1,2 +1,6 @@
-# veil-tiny-70M
-tiny model for python coding and algs writing
+# veil-tiny-50M
+
+tiny model that writes python algs
+
+#archtitecture
+RoPE, swiGLU, weigth tying, RMSNorm etc
