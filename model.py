@@ -5,13 +5,13 @@ import numpy as np
 from tokenizer import vocab_size
 #hyperparameters
 d_model = 512
-n_layers = 8
+n_layers = 12
 n_heads = 8
 batch_size = 32
 e_norm = 1e-5
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
 theta_freq = 10000.0
-context_length = 256
+context_length = 512
 d_ffn = 1536
 
 def precompute_rope(head_dim, context_length, theta_freq, device):
@@ -42,6 +42,8 @@ class MultiHeadAttention(nn.Module):
         self.q = nn.Linear(d_model, d_model, bias=False)
         self.v = nn.Linear(d_model, d_model, bias=False)
         self.out = nn.Linear(d_model, d_model, bias=False)
+        self.q_norm = nn.RMSNorm(self.d_head, eps=e_norm)
+        self.k_norm = nn.RMSNorm(self.d_head, eps=e_norm)
     def forward(self, x, freqs_complex):
         batch_size, seq_len, _ = x.shape
         q = self.q(x)
@@ -50,6 +52,8 @@ class MultiHeadAttention(nn.Module):
         q = q.view(batch_size, seq_len, n_heads, self.d_head)
         k = k.view(batch_size, seq_len, n_heads, self.d_head)
         v = v.view(batch_size, seq_len, n_heads, self.d_head)
+        q = self.q_norm(q)
+        k = self.k_norm(k)
         q = apply_rope(q, freqs_complex)
         k = apply_rope(k, freqs_complex)
         q = q.transpose(1, 2)

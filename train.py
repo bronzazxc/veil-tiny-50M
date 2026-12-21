@@ -4,16 +4,12 @@ import torch.nn.functional as F
 import numpy as np
 import model
 
-epochs = 10000
+epochs = 13000
 data = np.memmap("data.bin", dtype=np.uint16, mode="r") # готовый тензор датасета
 max_lr = 3e-4
 min_lr = 3e-5
 warm_up = int(0.05 * epochs)
-accumulation_steps = 4
-# if not isinstance(data, torch.Tensor):
-#     data = torch.tensor(data, dtype=torch.long)
-# elif data.dtype != torch.long:
-#     data = data.long()
+accumulation_steps = 2
 
 batch_size = 32
 n = int(0.95 * len(data))
@@ -23,12 +19,9 @@ val_data = data[n:]
 
 def get_batch(split):
     src = train_data if split == "train" else val_data
-    ix = torch.randint(0, len(src) - context_length - 1, (batch_size,))
+    ix = torch.randint(0, len(src) - context_length, (batch_size,))
     x = torch.stack([torch.from_numpy(src[i : i + context_length].astype(np.int64)) for i in ix]).to(device)
-    x = x.to(torch.long)
     y = torch.stack([torch.from_numpy(src[i + 1 : i + context_length + 1].astype(np.int64)) for i in ix]).to(device)
-    y = y.to(torch.long)
-
     return x, y
 
 device = model.device
@@ -86,7 +79,7 @@ for epoch in range(epochs):
                 'n_heads': model.n_heads,
                 'n_layers': model.n_layers,
             }
-        }, 'veil-0.0.2-latest-chk.pt')
+        }, 'veil-0.0.3-latest-chk.pt')
 
 torch.save({
     'model_state_dict': model_1._orig_mod.state_dict(),
@@ -97,4 +90,4 @@ torch.save({
         'n_heads': model.n_heads,
         'n_layers': model.n_layers,
     }
-}, 'veil-0.0.2.pt')
+}, 'veil-0.0.3.pt')
