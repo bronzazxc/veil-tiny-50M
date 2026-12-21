@@ -1,31 +1,18 @@
-import re
 import pyarrow.parquet as pq
-import tiktoken
-import torch
 import numpy as np
+from tokenizer import enc, eot
 
-enc = tiktoken.get_encoding("gpt2")
-vocab_size = enc.n_vocab
-eot = enc.eot_token
+parquet_file = pq.ParquetFile("python-pretrain.parquet")
+total = 0
 
-table = pq.read_table("python-pretrain.parquet", columns=["content"])
-texts = table["content"].to_pylist()
+with open("data.bin", "wb") as output:
+    for batch in parquet_file.iter_batches(batch_size=1000, columns=["content"]):
+        texts = [text for text in batch["content"].to_pylist() if text]
+        tokens = []
+        for encoded in enc.encode_batch(texts):
+            tokens.extend(encoded.ids)
+            tokens.append(eot)
+        np.asarray(tokens, dtype=np.uint16).tofile(output)
+        total += len(tokens)
 
-# Убираем префиксы StarCoder вида <reponame>...<gh_stars>1-10 и <gh_stars>0 в начале файла
-meta_prefix = re.compile(r"^(?:<reponame>[^<]+)?(?:<gh_stars>[^\s<]+\s*)?")
-
-tokens = []
-for text in texts:
-    if text:
-        clean_text = meta_prefix.sub("", text, count=1)
-        tokens.extend(enc.encode_ordinary(clean_text))
-        tokens.append(eot)
-
-data = torch.tensor(tokens, dtype=torch.long)
-
-
-arr = np.array(data, dtype=np.uint16)
-arr.tofile("data.bin")
-
-
-print(f"сохранено {len(arr)} в data.bin")
+print(f"сохранено {total} в data.bin")
