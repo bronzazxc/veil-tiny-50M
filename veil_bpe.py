@@ -1,0 +1,46 @@
+from tokenizers import Tokenizer
+from tokenizers.models import BPE
+from tokenizers.trainers import BpeTrainer
+from tokenizers import pre_tokenizers
+from tokenizers import decoders
+import pyarrow.parquet as pq
+
+vocab_size = 16384
+min_freq = 3
+max_token_len = 64
+batch_size = 1000
+dataset_path = 'python-pretrain.parquet'
+save_path = 'veil-bpe-16k.json'
+
+bpe_alg = BPE()
+tokenizer = Tokenizer(bpe_alg)
+tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=True)
+tokenizer.decoder = decoders.ByteLevel()
+spec_tokens = ['<|endoftext|>', '<|pad|>', '<|bos|>', '<|user|>', '<|assistant|>', '<|fim_prefix|>', '<|fim_middle|>', '<|fim_suffix|>']
+initial_alphabet = pre_tokenizers.ByteLevel.alphabet()
+trainer = BpeTrainer(
+    vocab_size=vocab_size,
+    min_frequency=min_freq,
+    special_tokens=spec_tokens,
+    initial_alphabet=initial_alphabet,
+    max_token_length=max_token_len,
+    show_progress=True
+)
+
+
+total_rows = pq.read_metadata(dataset_path).num_rows
+train_rows = int(total_rows * 0.95)
+
+
+def batch_iterator():
+    completed = 0
+    parquet_file = pq.ParquetFile(dataset_path)
+    for batch in parquet_file.iter_batches(batch_size=batch_size, columns=["content"]):
+        yield [text for text in batch["content"].to_pylist() if text is not None]
+        completed += batch_size
+        if completed >= train_rows:
+            break
+
+
+tokenizer.train_from_iterator(batch_iterator(), trainer=trainer, length=train_rows)
+tokenizer.save(save_path)

@@ -1,8 +1,5 @@
-import re
-import pyarrow.parquet as pq
-import tiktoken
-import torch
+from tokenizers import Tokenizer
 
-enc = tiktoken.get_encoding("gpt2")
-vocab_size = enc.n_vocab
-eot = enc.eot_token
+enc = Tokenizer.from_file('veil-bpe-16k.json')
+vocab_size = enc.get_vocab_size()
+eot = enc.token_to_id('<|endoftext|>')
