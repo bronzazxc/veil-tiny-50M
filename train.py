@@ -1,3 +1,6 @@
+from datetime import timedelta
+from time import perf_counter
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -10,8 +13,9 @@ max_lr = 3e-4
 min_lr = 3e-5
 warm_up = int(0.05 * epochs)
 accumulation_steps = 2
-
 batch_size = 32
+step_loss = 0
+
 n = int(0.95 * len(data))
 train_data = data[:n]
 val_data = data[n:]
@@ -52,6 +56,10 @@ def estimate_val(eval_iters=20):
     return losses.mean().item()
 
 
+tokens_per_step = batch_size * context_length * accumulation_steps
+train_seconds = 0.0
+last_log_step = 0
+interval_start = perf_counter()
 for epoch in range(epochs):
     optimizer.zero_grad(set_to_none=True)
     for i in range(accumulation_steps):
@@ -61,15 +69,30 @@ for epoch in range(epochs):
             loss = F.cross_entropy(logits.view(-1, logits.size(-1)), yb.view(-1))
             loss = loss / accumulation_steps
         loss.backward()
-    torch.nn.utils.clip_grad_norm_(model_1.parameters(), 1.0)
+    grad_norm = torch.nn.utils.clip_grad_norm_(model_1.parameters(), 1.0)
     optimizer.step()
     scheduler.step()
-    if epoch % 300 == 0:
+    log_step = epoch % 200 == 0
+    eval_step = epoch % 300 == 0
+    save_step = epoch % 1000 == 0
+    if log_step or eval_step or save_step:
+        if device == 'cuda':
+            torch.cuda.synchronize()
+        train_seconds += perf_counter() - interval_start
+    if eval_step:
         tr_val = estimate_val()
-    if epoch % 200 == 0:
-        print(f"step: {epoch} | abs loss: {loss.item() * accumulation_steps:.4f} | val loss: {tr_val} | lr: {scheduler.get_last_lr()}")
-        # doing some bullshit straight up here cuz i dont want to really count loss, we have +-0.02 loss around it (even this fcking loss is counted, everything is a lie. learn maths. be smarter than me)
-    if epoch % 1000 == 0:
+    if log_step:
+        if epoch == 0:
+            tps = eta = "--"
+        else:
+            seconds_per_step = train_seconds / (epoch - last_log_step)
+            tps = round(tokens_per_step / seconds_per_step)
+            eta = timedelta(seconds=round((epochs - epoch - 1) * seconds_per_step))
+        print(f"step: {epoch} | abs loss: {loss.item() * accumulation_steps:.4f} | val loss: {tr_val} | lr: {scheduler.get_last_lr()}"
+              f"\nETA: {eta} | grad_norm: {grad_norm.item():.4f} | tps: {tps}")
+        last_log_step = epoch
+        train_seconds = 0.0
+    if save_step:
         torch.save({
             'model_state_dict': model_1._orig_mod.state_dict(),
             'optimizer_state_dict': optimizer.state_dict(),
@@ -80,6 +103,8 @@ for epoch in range(epochs):
                 'n_layers': model.n_layers,
             }
         }, 'veil-0.0.3-latest-chk.pt')
+    if log_step or eval_step or save_step:
+        interval_start = perf_counter()
 
 torch.save({
     'model_state_dict': model_1._orig_mod.state_dict(),

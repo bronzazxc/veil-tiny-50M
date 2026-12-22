@@ -11,6 +11,7 @@ temperature = 0.5
 max_new_tokens = 100
 repetition_penalty = 1.15
 top_k = 20
+
 input_prompt = str(input("Enter your prompt: "))
 if not input_prompt:
     raise SystemExit("Пустой промпт")
