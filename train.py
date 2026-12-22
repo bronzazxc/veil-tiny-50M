@@ -15,6 +15,7 @@ warm_up = int(0.05 * epochs)
 accumulation_steps = 2
 batch_size = 32
 step_loss = 0
+weight_decay = 0.1
 
 n = int(0.95 * len(data))
 train_data = data[:n]
@@ -31,7 +32,23 @@ def get_batch(split):
 device = model.device
 model_1 = model.Model(model.vocab_size).to(device)
 model_1 = torch.compile(model_1)
-optimizer = torch.optim.AdamW(model_1.parameters(), lr=max_lr)
+
+decay_params = []
+no_decay_params = []
+
+for param in model_1.parameters():
+    if not param.requires_grad:
+        continue
+    if param.ndim >= 2:
+        decay_params.append(param)
+    else:
+        no_decay_params.append(param)
+
+optim_groups = [
+    {"params": decay_params, "weight_decay": weight_decay},
+    {"params": no_decay_params, "weight_decay": 0.0},
+]
+optimizer = torch.optim.AdamW(optim_groups, lr=max_lr)
 cosine = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs-warm_up, eta_min=min_lr)
 warmup = torch.optim.lr_scheduler.LinearLR(
     optimizer,
