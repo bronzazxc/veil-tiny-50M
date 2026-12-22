@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from tokenizer import vocab_size
+import math
 #hyperparameters
 d_model = 512
 n_layers = 12
@@ -13,6 +14,9 @@ device = 'cuda' if torch.cuda.is_available() else 'cpu'
 theta_freq = 10000.0
 context_length = 512
 d_ffn = 1536
+std = 0.02553
+
+residual_std = std / math.sqrt(2 * n_layers)
 
 def precompute_rope(head_dim, context_length, theta_freq, device):
     freqs = torch.arange(0, head_dim, 2, dtype=torch.float32, device=device)
@@ -42,6 +46,7 @@ class MultiHeadAttention(nn.Module):
         self.q = nn.Linear(d_model, d_model, bias=False)
         self.v = nn.Linear(d_model, d_model, bias=False)
         self.out = nn.Linear(d_model, d_model, bias=False)
+        nn.init.normal_(self.out.weight, mean=0.0, std=residual_std)
         self.q_norm = nn.RMSNorm(self.d_head, eps=e_norm)
         self.k_norm = nn.RMSNorm(self.d_head, eps=e_norm)
     def forward(self, x, freqs_complex):
@@ -62,7 +67,9 @@ class MultiHeadAttention(nn.Module):
         output = F.scaled_dot_product_attention(q, k, v, is_causal=True)
         output = output.transpose(1, 2)
         output = output.contiguous().view(batch_size, seq_len, d_model)
+
         output = self.out(output)
+
         return output
 
 class swiGLU(nn.Module):
@@ -71,6 +78,7 @@ class swiGLU(nn.Module):
         self.w_gate = nn.Linear(d_model, d_ffn, bias=False)
         self.w_up = nn.Linear(d_model, d_ffn, bias=False)
         self.w_down = nn.Linear(d_ffn, d_model, bias=False)
+        nn.init.normal_(self.w_down.weight, mean=0.0, std=residual_std)
     def forward(self, x):
         x1 = self.w_gate(x)
         x1 = F.silu(x1)
