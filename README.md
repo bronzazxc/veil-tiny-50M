@@ -1,15 +1,31 @@
-# veil-tiny-50M
+# veil
 
-Tiny, fast and modern decoder-only framework, for training tiny LLM's.
+A tiny decoder-only transformer in plain PyTorch. About 50M parameters by default, but you can [tweak pretty much everything](veil/config.py).
 
-## Usage
+RoPE, RMSNorm, QK-Norm, SwiGLU and tied embeddings. The whole model fits in [about 100 lines](veil/model.py).
 
-Install dependencies with `python -m pip install -r requirements.txt`. Run the following commands from the repository root.
+## Try it
 
-## More detailed info
+You only need PyTorch for this bit. Run it from the repo root.
 
-The tokenizer that is included in `veil/veil-bpe-16k.json` is currently trained on Python dataset. Running `python -m veil.veil_bpe` retrains and replaces it. Existing checkpoints require their original vocabulary.
+```python
+import torch
+from veil.config import ModelConfig
+from veil.model import Model
 
-## Architecture
+model = Model(ModelConfig())
+tokens = torch.randint(model.config.vocab_size, (1, 32))
+print(model(tokens).shape)  # torch.Size([1, 32, 16384])
+```
 
-It uses RoPE, swiGLU, RMSNorm, QKnorm and much more features to stay modern and lightweight in the same time. With default config, model has around 50M parameters.
+## Train it
+
+Drop a `python-pretrain.parquet` file with a `content` column in the repo root.
+
+```sh
+python -m pip install -r requirements.txt
+python -m veil.prepare_data
+python -m veil.train
+```
+
+I trained the included 16k BPE tokenizer on Python code. If you want your own, run `python -m veil.veil_bpe` before preparing the data. It'll overwrite the tokenizer, so keep a copy for old checkpoints.
