@@ -1,58 +1,64 @@
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import numpy as np
-import model
-from tokenizer import enc, eot
 
-device = model.device
+from config import GenerationConfig, ModelConfig
+from model import Model
 
-temperature = 0.5
-max_new_tokens = 100
-repetition_penalty = 1.15
-top_k = 20
 
-input_prompt = str(input("Enter your prompt: "))
-if not input_prompt:
-    raise SystemExit("Пустой промпт")
-checkpoint = torch.load('veil-0.0.2.pt', map_location='cpu', weights_only=True)
-vocab_size = checkpoint['model_state_dict']['embedding.weight'].shape[0]
-if vocab_size == enc.get_vocab_size():
-    prompt = enc.encode(input_prompt).ids
-elif vocab_size == 50257:
-    import tiktoken
-    enc = tiktoken.get_encoding("gpt2")
-    eot = enc.eot_token
-    prompt = enc.encode_ordinary(input_prompt)
-else:
-    raise ValueError(f"Неизвестный размер словаря: {vocab_size}")
-model_1 = model.Model(vocab_size).to(device)
-model_1.load_state_dict(checkpoint['model_state_dict'])
-model_1.eval()
+def load_model(path, device):
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    weights = checkpoint["model_state_dict"]
+    settings = dict(checkpoint["config"])
+    # Veil 0.0.2 and 0.0.3 stored only four architecture fields.
+    settings.setdefault("context_length", weights["freqs_complex"].size(0))
+    settings.setdefault("d_ffn", weights["mlist.0.swiglu.w_up.weight"].size(0))
+    settings.setdefault("qk_norm", "mlist.0.att.q_norm.weight" in weights)
+    model = Model(ModelConfig(**settings))
+    model.load_state_dict(weights)
+    return model.to(device).eval()
 
-prompt = torch.tensor(prompt, dtype=torch.long).unsqueeze(0).to(device)
-idx = prompt
 
-with torch.no_grad():
-    for _ in range(max_new_tokens):
-        x = idx[:, -model.context_length:]
-        res = model_1(x)
-        res = res[:, -1, :]
-        logits = res
-        for token_id in set(idx[0].tolist()):
-            if logits[0, token_id] < 0:
-                logits[0, token_id] *= repetition_penalty
-            else:
-                logits[0, token_id] /= repetition_penalty
-        logits = res / temperature
-        v, _ = torch.topk(logits, top_k)
-        logits[logits < v[:, [-1]]] = -float("Inf")
-        probs = F.softmax(logits, dim=-1)
-        next_token = torch.multinomial(probs, num_samples=1)
+@torch.inference_mode()
+def generate(model, prompt: str, config: GenerationConfig) -> str:
+    if model.config.vocab_size == 50257:
+        import tiktoken
+
+        tokenizer = tiktoken.get_encoding("gpt2")
+        ids = tokenizer.encode_ordinary(prompt)
+        eot = tokenizer.eot_token
+    else:
+        from tokenizer import enc as tokenizer, eot
+
+        if tokenizer.get_vocab_size() != model.config.vocab_size:
+            raise ValueError("Размер словаря модели не совпадает с токенизатором")
+        ids = tokenizer.encode(prompt).ids
+
+    if not ids:
+        raise ValueError("Пустой промпт")
+    tokens = torch.tensor([ids], device=model.embedding.weight.device)
+    for _ in range(config.max_new_tokens):
+        logits = model(tokens[:, -model.config.context_length:])[:, -1, :]
+        seen = tokens.unique()
+        values = logits[:, seen]
+        penalty = config.repetition_penalty
+        logits[:, seen] = torch.where(values < 0, values * penalty, values / penalty)
+        logits = logits / config.temperature
+        threshold = logits.topk(config.top_k).values[:, -1:]
+        logits[logits < threshold] = -torch.inf
+        next_token = torch.multinomial(logits.softmax(dim=-1), 1)
         if next_token.item() == eot:
             break
-        idx = torch.cat((idx, next_token), dim=1)
-    output = idx[0].tolist()
-    output = enc.decode(output)
-    print(output)
+        tokens = torch.cat((tokens, next_token), dim=1)
+    return tokenizer.decode(tokens[0].tolist())
 
+
+def main():
+    prompt = input("Enter your prompt: ")
+    if not prompt:
+        raise SystemExit("Пустой промпт")
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = load_model("veil-0.0.3.pt", device)
+    print(generate(model, prompt, GenerationConfig()))
+
+
+if __name__ == "__main__":
+    main()

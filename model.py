@@ -1,124 +1,99 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import numpy as np
-from tokenizer import vocab_size
-import math
-#hyperparameters
-d_model = 512
-n_layers = 12
-n_heads = 8
-batch_size = 32
-e_norm = 1e-5
-device = 'cuda' if torch.cuda.is_available() else 'cpu'
-theta_freq = 10000.0
-context_length = 512
-d_ffn = 1536
-std = 0.02553
 
-residual_std = std / math.sqrt(2 * n_layers)
+from config import ModelConfig
 
-def precompute_rope(head_dim, context_length, theta_freq, device):
-    freqs = torch.arange(0, head_dim, 2, dtype=torch.float32, device=device)
-    out = freqs / head_dim
-    out = theta_freq ** -out
-    pos_vec = torch.arange(0, context_length, 1, dtype=torch.float32, device=device)
-    outer = torch.outer(pos_vec, out)
-    res = torch.polar(torch.ones_like(outer), outer)
-    return res
 
-def apply_rope(x, res):
-    h = x.to(torch.float32)
-    h = h.reshape(*x.shape[:-1], -1, 2)
-    h = torch.view_as_complex(h)
-    res = torch.unsqueeze(res, 0)
-    res = torch.unsqueeze(res, 2)
-    out = torch.view_as_real(h * res)
-    out = out.reshape(*x.shape)
-    out = out.type_as(x)
-    return out
+def precompute_rope(head_dim, context_length, theta_freq):
+    freqs = torch.arange(0, head_dim, 2, dtype=torch.float32)
+    freqs = theta_freq ** -(freqs / head_dim)
+    positions = torch.arange(context_length, dtype=torch.float32)
+    angles = torch.outer(positions, freqs)
+    return torch.polar(torch.ones_like(angles), angles)
+
+
+def apply_rope(x, freqs):
+    """Rotate adjacent pairs in [batch, sequence, heads, head_dim]."""
+    pairs = x.float().reshape(*x.shape[:-1], -1, 2)
+    rotated = torch.view_as_complex(pairs) * freqs[None, :, None, :]
+    return torch.view_as_real(rotated).reshape_as(x).type_as(x)
+
 
 class MultiHeadAttention(nn.Module):
-    def __init__(self):
+    def __init__(self, config: ModelConfig):
         super().__init__()
-        self.d_head = d_model // n_heads
-        self.k = nn.Linear(d_model, d_model, bias=False)
-        self.q = nn.Linear(d_model, d_model, bias=False)
-        self.v = nn.Linear(d_model, d_model, bias=False)
-        self.out = nn.Linear(d_model, d_model, bias=False)
-        nn.init.normal_(self.out.weight, mean=0.0, std=residual_std)
-        self.q_norm = nn.RMSNorm(self.d_head, eps=e_norm)
-        self.k_norm = nn.RMSNorm(self.d_head, eps=e_norm)
-    def forward(self, x, freqs_complex):
-        batch_size, seq_len, _ = x.shape
-        q = self.q(x)
-        k = self.k(x)
-        v = self.v(x)
-        q = q.view(batch_size, seq_len, n_heads, self.d_head)
-        k = k.view(batch_size, seq_len, n_heads, self.d_head)
-        v = v.view(batch_size, seq_len, n_heads, self.d_head)
-        q = self.q_norm(q)
-        k = self.k_norm(k)
-        q = apply_rope(q, freqs_complex)
-        k = apply_rope(k, freqs_complex)
-        q = q.transpose(1, 2)
-        k = k.transpose(1, 2)
+        self.config = config
+        self.d_head = config.head_dim
+        self.k = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.q = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.v = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.out = nn.Linear(config.d_model, config.d_model, bias=False)
+        nn.init.normal_(self.out.weight, std=config.residual_std)
+
+        if config.qk_norm:
+            self.q_norm = nn.RMSNorm(self.d_head, eps=config.norm_eps)
+            self.k_norm = nn.RMSNorm(self.d_head, eps=config.norm_eps)
+        else:
+            self.q_norm = nn.Identity()
+            self.k_norm = nn.Identity()
+
+    def forward(self, x, freqs):
+        batch, length, _ = x.shape
+        shape = (batch, length, self.config.n_heads, self.d_head)
+        q = self.q_norm(self.q(x).view(shape))
+        k = self.k_norm(self.k(x).view(shape))
+        v = self.v(x).view(shape)
+        q = apply_rope(q, freqs).transpose(1, 2)
+        k = apply_rope(k, freqs).transpose(1, 2)
         v = v.transpose(1, 2)
         output = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-        output = output.transpose(1, 2)
-        output = output.contiguous().view(batch_size, seq_len, d_model)
+        return self.out(output.transpose(1, 2).contiguous().view_as(x))
 
-        output = self.out(output)
 
-        return output
-
-class swiGLU(nn.Module):
-    def __init__(self):
+class SwiGLU(nn.Module):
+    def __init__(self, config: ModelConfig):
         super().__init__()
-        self.w_gate = nn.Linear(d_model, d_ffn, bias=False)
-        self.w_up = nn.Linear(d_model, d_ffn, bias=False)
-        self.w_down = nn.Linear(d_ffn, d_model, bias=False)
-        nn.init.normal_(self.w_down.weight, mean=0.0, std=residual_std)
+        self.w_gate = nn.Linear(config.d_model, config.d_ffn, bias=False)
+        self.w_up = nn.Linear(config.d_model, config.d_ffn, bias=False)
+        self.w_down = nn.Linear(config.d_ffn, config.d_model, bias=False)
+        nn.init.normal_(self.w_down.weight, std=config.residual_std)
+
     def forward(self, x):
-        x1 = self.w_gate(x)
-        x1 = F.silu(x1)
-        x2 = self.w_up(x)
-        res = x1 * x2
-        res = self.w_down(res)
-        return res
+        return self.w_down(F.silu(self.w_gate(x)) * self.w_up(x))
+
 
 class TransformerBlock(nn.Module):
-    def __init__(self):
+    def __init__(self, config: ModelConfig):
         super().__init__()
-        self.norm1 = nn.RMSNorm(d_model, eps=e_norm)
-        self.norm2 = nn.RMSNorm(d_model, eps=e_norm)
-        self.att = MultiHeadAttention()
-        self.swiglu = swiGLU()
-    def forward(self, x, freqs_complex):
-        x1 = self.norm1(x)
-        h = self.att(x1, freqs_complex)
-        x = x + h
-        x2 = self.norm2(x)
-        x = x + self.swiglu(x2)
-        return x
+        self.norm1 = nn.RMSNorm(config.d_model, eps=config.norm_eps)
+        self.norm2 = nn.RMSNorm(config.d_model, eps=config.norm_eps)
+        self.att = MultiHeadAttention(config)
+        self.swiglu = SwiGLU(config)
+
+    def forward(self, x, freqs):
+        x = x + self.att(self.norm1(x), freqs)
+        return x + self.swiglu(self.norm2(x))
+
 
 class Model(nn.Module):
-    def __init__(self, vocab_size):
+    def __init__(self, config: ModelConfig):
         super().__init__()
-        self.embedding = nn.Embedding(vocab_size, d_model)
-        self.mlist = nn.ModuleList([TransformerBlock() for _ in range(n_layers)])
-        self.rms = nn.RMSNorm(d_model, eps=e_norm)
-        self.lm_head = nn.Linear(d_model, vocab_size, bias=False)
+        self.config = config
+        self.embedding = nn.Embedding(config.vocab_size, config.d_model)
+        self.mlist = nn.ModuleList(TransformerBlock(config) for _ in range(config.n_layers))
+        self.rms = nn.RMSNorm(config.d_model, eps=config.norm_eps)
+        self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
         self.lm_head.weight = self.embedding.weight
-        nn.init.normal_(self.lm_head.weight, 0.0, 0.02)
-        tens = precompute_rope(d_model // n_heads, context_length, theta_freq, device)
-        self.register_buffer("freqs_complex", tens)
+        nn.init.normal_(self.embedding.weight, std=config.embedding_std)
+        freqs = precompute_rope(config.head_dim, config.context_length, config.rope_theta)
+        self.register_buffer("freqs_complex", freqs)
+
     def forward(self, idx):
-        batch_size, seq_len = idx.shape
-        freqs = self.freqs_complex[:seq_len]
+        if idx.size(1) > self.config.context_length:
+            raise ValueError("Input exceeds the configured context length")
+        freqs = self.freqs_complex[:idx.size(1)]
         x = self.embedding(idx)
         for layer in self.mlist:
             x = layer(x, freqs)
-        x = self.rms(x)
-        logits = self.lm_head(x)
-        return logits
+        return self.lm_head(self.rms(x))
