@@ -1,6 +1,6 @@
 import pyarrow.parquet as pq
 import numpy as np
-from tokenizer import enc, eot
+from .tokenizer import enc, eot
 
 
 def main():

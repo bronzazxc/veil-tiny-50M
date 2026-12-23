@@ -5,9 +5,9 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
-from config import ModelConfig, TrainConfig
-from dataset import get_batch, load_data
-from model import Model
+from .config import ModelConfig, TrainConfig
+from .dataset import get_batch, load_data
+from .model import Model
 
 
 def make_optimizer(model, config):
@@ -120,6 +120,6 @@ def train(model_config: ModelConfig, config: TrainConfig):
 
 
 if __name__ == "__main__":
-    from tokenizer import vocab_size
+    from .tokenizer import vocab_size
 
     train(ModelConfig(vocab_size=vocab_size), TrainConfig())

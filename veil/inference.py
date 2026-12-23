@@ -1,7 +1,7 @@
 import torch
 
-from config import GenerationConfig, ModelConfig
-from model import Model
+from .config import GenerationConfig, ModelConfig
+from .model import Model
 
 
 def load_model(path, device):
@@ -26,7 +26,7 @@ def generate(model, prompt: str, config: GenerationConfig) -> str:
         ids = tokenizer.encode_ordinary(prompt)
         eot = tokenizer.eot_token
     else:
-        from tokenizer import enc as tokenizer, eot
+        from .tokenizer import enc as tokenizer, eot
 
         if tokenizer.get_vocab_size() != model.config.vocab_size:
             raise ValueError("Размер словаря модели не совпадает с токенизатором")

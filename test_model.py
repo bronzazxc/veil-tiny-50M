@@ -5,9 +5,9 @@ from pathlib import Path
 
 import torch
 
-from config import ModelConfig
-from inference import load_model
-from model import Model
+from veil.config import ModelConfig
+from veil.inference import load_model
+from veil.model import Model
 
 
 class ModelTests(unittest.TestCase):

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from tokenizers import Tokenizer
 from tokenizers.models import BPE
 from tokenizers.trainers import BpeTrainer
@@ -10,7 +12,7 @@ min_freq = 3
 max_token_len = 64
 batch_size = 1000
 dataset_path = 'python-pretrain.parquet'
-save_path = 'veil-bpe-16k.json'
+save_path = str(Path(__file__).with_name("veil-bpe-16k.json"))
 
 
 def batch_iterator(train_rows):
