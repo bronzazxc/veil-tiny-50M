@@ -25,9 +25,13 @@ class MultiHeadAttention(nn.Module):
         super().__init__()
         self.config = config
         self.d_head = config.head_dim
-        self.k = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.n_heads = config.n_heads
+        self.n_kv_heads = config.n_kv_heads if config.n_kv_heads is not None else config.n_heads
+        kv_dim = self.n_kv_heads * self.d_head
+
+        self.k = nn.Linear(config.d_model, kv_dim, bias=False)
         self.q = nn.Linear(config.d_model, config.d_model, bias=False)
-        self.v = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.v = nn.Linear(config.d_model, kv_dim, bias=False)
         self.out = nn.Linear(config.d_model, config.d_model, bias=False)
         nn.init.normal_(self.out.weight, std=config.residual_std)
 
@@ -39,16 +43,27 @@ class MultiHeadAttention(nn.Module):
             self.k_norm = nn.Identity()
 
     def forward(self, x, freqs):
-        batch, length, _ = x.shape
-        shape = (batch, length, self.config.n_heads, self.d_head)
-        q = self.q_norm(self.q(x).view(shape))
-        k = self.k_norm(self.k(x).view(shape))
-        v = self.v(x).view(shape)
-        q = apply_rope(q, freqs).transpose(1, 2)
-        k = apply_rope(k, freqs).transpose(1, 2)
+        batch_size, seq_len, _ = x.shape
+        q = self.q(x)
+        k = self.k(x)
+        v = self.v(x)
+        q = q.view(batch_size, seq_len, self.n_heads, self.d_head)
+        k = k.view(batch_size, seq_len, self.n_kv_heads, self.d_head)
+        v = v.view(batch_size, seq_len, self.n_kv_heads, self.d_head)
+        q = self.q_norm(q)
+        k = self.k_norm(k)
+        q = apply_rope(q, freqs)
+        k = apply_rope(k, freqs)
+        q = q.transpose(1, 2)
+        k = k.transpose(1, 2)
         v = v.transpose(1, 2)
-        output = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-        return self.out(output.transpose(1, 2).contiguous().view_as(x))
+        output = F.scaled_dot_product_attention(
+            q, k, v, is_causal=True, enable_gqa=self.n_heads != self.n_kv_heads
+        )
+        output = output.transpose(1, 2)
+        output = output.contiguous().view(batch_size, seq_len, self.config.d_model)
+        output = self.out(output)
+        return output
 
 
 class SwiGLU(nn.Module):
