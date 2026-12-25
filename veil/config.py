@@ -9,12 +9,13 @@ class ModelConfig:
     n_layers: int = 12
     n_heads: int = 8
     d_ffn: int = 1536
-    context_length: int = 512
+    context_length: int = 1024
     norm_eps: float = 1e-5
     rope_theta: float = 10000.0
     init_std: float = 0.02553
     embedding_std: float = 0.02
     qk_norm: bool = True
+    n_kv_heads: int | None = None
 
     def __post_init__(self):
         for name in ("vocab_size", "d_model", "n_layers", "n_heads", "d_ffn", "context_length"):
@@ -23,6 +24,11 @@ class ModelConfig:
                 raise ValueError(f"{name} must be a positive integer")
         if self.d_model % self.n_heads:
             raise ValueError("d_model must be divisible by n_heads")
+        if self.n_kv_heads is not None:
+            if type(self.n_kv_heads) is not int or self.n_kv_heads <= 0:
+                raise ValueError("n_kv_heads must be a positive integer")
+            if self.n_heads % self.n_kv_heads:
+                raise ValueError("n_heads must be divisible by n_kv_heads")
         if self.head_dim % 2:
             raise ValueError("RoPE requires an even head_dim")
         for name in ("norm_eps", "rope_theta", "init_std", "embedding_std"):
