@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import torch
 
 if __package__:
@@ -20,6 +22,7 @@ def load_model(path, device):
     settings.setdefault("qk_norm", "mlist.0.att.q_norm.weight" in weights)
     model = Model(ModelConfig(**settings))
     model.load_state_dict(weights)
+    model.use_legacy_bpe = Path(path).stem in {"veil-0.0.3", "veil-0.0.3-latest-chk"}
     return model.to(device).eval()
 
 
@@ -36,6 +39,12 @@ def generate(model, prompt: str, config: GenerationConfig) -> str:
             from veil.tokenizer import enc as tokenizer, eot
         else:
             from tokenizer import enc as tokenizer, eot
+
+        if getattr(model, "use_legacy_bpe", False):
+            from tokenizers import Tokenizer
+
+            tokenizer = Tokenizer.from_file(str(Path(__file__).with_name("veil-bpe-16k.json")))
+            eot = tokenizer.token_to_id("<|endoftext|>")
 
         if tokenizer.get_vocab_size() != model.config.vocab_size:
             raise ValueError("Размер словаря модели не совпадает с токенизатором")

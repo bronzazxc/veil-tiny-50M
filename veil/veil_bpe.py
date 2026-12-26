@@ -18,7 +18,7 @@ min_freq = 3
 max_token_len = 64
 batch_size = 1000
 dataset_path = input_path("python-pretrain.parquet")
-save_path = str(Path(__file__).with_name("veil-bpe-16k.json"))
+save_path = str(Path(__file__).with_name("veil-general-16k.json"))
 
 
 def batch_iterator(train_rows):

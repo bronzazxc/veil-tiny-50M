@@ -30,4 +30,6 @@ python veil/train.py
 
 You can also run `python train.py` or `python inference.py` from inside `veil/`. Scripts look for input files in the current directory first, then in the repo root. Training checkpoints and prepared data are written to the current directory. The original `python -m veil.train` command still works from the repo root.
 
-I trained the included 16k BPE tokenizer on Python code. If you want your own, run `python -m veil.veil_bpe` before preparing the data. It'll overwrite the tokenizer, so keep a copy for old checkpoints.
+The default 16K BPE tokenizer (`veil-general-16k.json`) was trained on a mix that includes FineWeb-Edu. Rebuild `data.bin` if you previously used the Python tokenizer. The two vocabularies assign different IDs to the same text.
+
+Inference keeps `veil-bpe-16k.json` for `veil-0.0.3.pt` and `veil-0.0.3-latest-chk.pt`. Running `python -m veil.veil_bpe` overwrites the default tokenizer.
