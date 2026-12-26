@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from math import isfinite, sqrt
 
+VERSION = "0.0.4"
+
 
 @dataclass(frozen=True, kw_only=True)
 class ModelConfig:
@@ -48,7 +50,7 @@ class ModelConfig:
 @dataclass(frozen=True, kw_only=True)
 class TrainConfig:
     data_path: str = "data.bin"
-    version: str = "0.0.4"
+    version: str = VERSION
     max_steps: int = 31000
     batch_size: int = 32
     accumulation_steps: int = 2

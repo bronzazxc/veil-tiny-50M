@@ -1,14 +1,15 @@
+import argparse
 from pathlib import Path
 
 import torch
 
 if __package__:
     from veil._paths import input_path
-    from veil.config import GenerationConfig, ModelConfig
+    from veil.config import VERSION, GenerationConfig, ModelConfig
     from veil.model import Model
 else:
     from _paths import input_path
-    from config import GenerationConfig, ModelConfig
+    from config import VERSION, GenerationConfig, ModelConfig
     from model import Model
 
 
@@ -16,13 +17,14 @@ def load_model(path, device):
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     weights = checkpoint["model_state_dict"]
     settings = dict(checkpoint["config"])
-    # Veil 0.0.2 and 0.0.3 stored only four architecture fields.
+    # Early checkpoints stored only four architecture fields.
+    legacy_bpe = settings.get("vocab_size") == 16384 and "context_length" not in settings
     settings.setdefault("context_length", weights["freqs_complex"].size(0))
     settings.setdefault("d_ffn", weights["mlist.0.swiglu.w_up.weight"].size(0))
     settings.setdefault("qk_norm", "mlist.0.att.q_norm.weight" in weights)
     model = Model(ModelConfig(**settings))
     model.load_state_dict(weights)
-    model.use_legacy_bpe = Path(path).stem in {"veil-0.0.3", "veil-0.0.3-latest-chk"}
+    model.use_legacy_bpe = legacy_bpe
     return model.to(device).eval()
 
 
@@ -70,11 +72,16 @@ def generate(model, prompt: str, config: GenerationConfig) -> str:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Generate text with Veil")
+    parser.add_argument("checkpoint", nargs="?", default=f"veil-{VERSION}.pt")
+    path = input_path(parser.parse_args().checkpoint)
+    if not path.is_file():
+        parser.error(f"Checkpoint not found: {path}. Pass a trained .pt file as the first argument.")
     prompt = input("Enter your prompt: ")
     if not prompt:
         raise SystemExit("Пустой промпт")
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = load_model(input_path("veil-0.0.3.pt"), device)
+    model = load_model(path, device)
     print(generate(model, prompt, GenerationConfig()))
 
 
