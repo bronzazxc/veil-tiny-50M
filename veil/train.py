@@ -88,8 +88,8 @@ def train(model_config: ModelConfig, config: TrainConfig):
         scheduler.step()
         running_loss += loss
 
-        log_now = step == 1 or step % config.log_interval == 0 or step == config.max_steps
         eval_now = step == 1 or step % config.eval_interval == 0 or step == config.max_steps
+        log_now = eval_now or step % config.log_interval == 0
         save_now = step % config.save_interval == 0
         if not (log_now or eval_now or save_now):
             continue
@@ -98,20 +98,21 @@ def train(model_config: ModelConfig, config: TrainConfig):
         train_seconds += perf_counter() - timer
 
         if log_now:
+            val_loss = f"{evaluate(net, val_data, config):.4f}" if eval_now else "--"
             count = step - last_log
             tps = eta = "--"
             if step > 1:
                 seconds = train_seconds / count
                 tps = round(tokens_per_step / seconds)
                 eta = timedelta(seconds=round((config.max_steps - step) * seconds))
-            print(f"step: {step} | train loss: {running_loss.item()/count:.4f} | lr: {lr:.3e}"
-                  f"\nETA: {eta} | grad_norm: {grad_norm.item():.4f} | tps: {tps}")
+            print(
+                f"step: {step} | train loss: {running_loss.item()/count:.4f} | val loss: {val_loss} | lr: {lr:.3e}"
+                f"\nETA: {eta} | grad_norm: {grad_norm.item():.4f} | tps: {tps}",
+                flush=True,
+            )
             running_loss = 0
             train_seconds = 0.0
             last_log = step
-        if eval_now:
-            val_loss = evaluate(net, val_data, config)
-            print(f"step: {step} | val loss: {val_loss:.4f}")
         if save_now:
             save_checkpoint(f"veil-{config.version}-latest-chk.pt", model, optimizer)
         timer = perf_counter()
@@ -122,4 +123,4 @@ def train(model_config: ModelConfig, config: TrainConfig):
 if __name__ == "__main__":
     from .tokenizer import vocab_size
 
-    train(ModelConfig(vocab_size=vocab_size), TrainConfig())
+    train(ModelConfig(vocab_size=vocab_size, n_kv_heads=4), TrainConfig())

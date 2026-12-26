@@ -57,7 +57,7 @@ class TrainConfig:
     warmup_ratio: float = 0.05
     weight_decay: float = 0.1
     grad_clip: float = 1.0
-    log_interval: int = 200
+    log_interval: int = 10
     eval_interval: int = 300
     eval_iters: int = 20
     save_interval: int = 1000
