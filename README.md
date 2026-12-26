@@ -24,8 +24,10 @@ Drop a `python-pretrain.parquet` file with a `content` column in the repo root.
 
 ```sh
 python -m pip install -r requirements.txt
-python -m veil.prepare_data
-python -m veil.train
+python veil/prepare_data.py
+python veil/train.py
 ```
+
+You can also run `python train.py` or `python inference.py` from inside `veil/`. Scripts look for input files in the current directory first, then in the repo root. Training checkpoints and prepared data are written to the current directory. The original `python -m veil.train` command still works from the repo root.
 
 I trained the included 16k BPE tokenizer on Python code. If you want your own, run `python -m veil.veil_bpe` before preparing the data. It'll overwrite the tokenizer, so keep a copy for old checkpoints.

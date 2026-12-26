@@ -1,10 +1,16 @@
 import pyarrow.parquet as pq
 import numpy as np
-from .tokenizer import enc, eot
+
+if __package__:
+    from veil._paths import input_path
+    from veil.tokenizer import enc, eot
+else:
+    from _paths import input_path
+    from tokenizer import enc, eot
 
 
 def main():
-    parquet_file = pq.ParquetFile("python-pretrain.parquet")
+    parquet_file = pq.ParquetFile(input_path("python-pretrain.parquet"))
     total = 0
 
     with open("data.bin", "wb") as output:

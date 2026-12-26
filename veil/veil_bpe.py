@@ -7,11 +7,17 @@ from tokenizers import pre_tokenizers
 from tokenizers import decoders
 import pyarrow.parquet as pq
 
+if __package__:
+    from veil._paths import input_path
+else:
+    from _paths import input_path
+
+
 vocab_size = 16384
 min_freq = 3
 max_token_len = 64
 batch_size = 1000
-dataset_path = 'python-pretrain.parquet'
+dataset_path = input_path("python-pretrain.parquet")
 save_path = str(Path(__file__).with_name("veil-bpe-16k.json"))
 
 

@@ -5,9 +5,16 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
-from .config import ModelConfig, TrainConfig
-from .dataset import get_batch, load_data
-from .model import Model
+if __package__:
+    from veil._paths import input_path
+    from veil.config import ModelConfig, TrainConfig
+    from veil.dataset import get_batch, load_data
+    from veil.model import Model
+else:
+    from _paths import input_path
+    from config import ModelConfig, TrainConfig
+    from dataset import get_batch, load_data
+    from model import Model
 
 
 def make_optimizer(model, config):
@@ -121,6 +128,9 @@ def train(model_config: ModelConfig, config: TrainConfig):
 
 
 if __name__ == "__main__":
-    from .tokenizer import vocab_size
+    if __package__:
+        from veil.tokenizer import vocab_size
+    else:
+        from tokenizer import vocab_size
 
-    train(ModelConfig(vocab_size=vocab_size, n_kv_heads=4), TrainConfig())
+    train(ModelConfig(vocab_size=vocab_size, n_kv_heads=4), TrainConfig(data_path=str(input_path("data.bin"))))

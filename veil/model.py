@@ -2,7 +2,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .config import ModelConfig
+if __package__:
+    from veil.config import ModelConfig
+else:
+    from config import ModelConfig
 
 
 def precompute_rope(head_dim, context_length, theta_freq):

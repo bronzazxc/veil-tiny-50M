@@ -1,7 +1,13 @@
 import torch
 
-from .config import GenerationConfig, ModelConfig
-from .model import Model
+if __package__:
+    from veil._paths import input_path
+    from veil.config import GenerationConfig, ModelConfig
+    from veil.model import Model
+else:
+    from _paths import input_path
+    from config import GenerationConfig, ModelConfig
+    from model import Model
 
 
 def load_model(path, device):
@@ -26,7 +32,10 @@ def generate(model, prompt: str, config: GenerationConfig) -> str:
         ids = tokenizer.encode_ordinary(prompt)
         eot = tokenizer.eot_token
     else:
-        from .tokenizer import enc as tokenizer, eot
+        if __package__:
+            from veil.tokenizer import enc as tokenizer, eot
+        else:
+            from tokenizer import enc as tokenizer, eot
 
         if tokenizer.get_vocab_size() != model.config.vocab_size:
             raise ValueError("Размер словаря модели не совпадает с токенизатором")
@@ -56,7 +65,7 @@ def main():
     if not prompt:
         raise SystemExit("Пустой промпт")
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = load_model("veil-0.0.3.pt", device)
+    model = load_model(input_path("veil-0.0.3.pt"), device)
     print(generate(model, prompt, GenerationConfig()))
 
 
